@@ -1,7 +1,7 @@
 import { Database } from "bun:sqlite";
 
 export class ChatsRepository {
-    constructor(private readonly database: Database) {}
+    constructor(private readonly database: Database) { }
 
     public init(): void {
         this.database.run(`
@@ -28,32 +28,66 @@ export class ChatsRepository {
     }
     public findAll(userId: number): ChatType[] {
         const rows = this.database
-        .query<ChatWithMembersRowType, [number, number]>(
-            `${chatWithMembersQuery WHERE chats.firstMemberId = ? OR chats.secondMemberId = ?`
-        )
-        .all(userId, userId);
+            .query<ChatWithMembersRowType, [number, number]>(
+                `${chatWithMembersQuery} WHERE chats.firstMemberId = ? OR chats.secondMemberId = ?`
+            )
+            .all(userId, userId);
         return chatWithMembersRowSchema.array().parse(rows);
-        }
     }
-    public findById(id: number): ChatType | null {}
+
+    public findById(id: number, userId: number): ChatWithMembersType| null {
+        const row = this.database
+        .query<ChatWithMembersRowType, [number, number, number]>(
+        `${chatWithMembersQuery} WHERE chats.id = ? AND (chats.firstMemberId = ? OR chats.secondMemberId = ?)`
+        )
+        .get(id, userId, userId);
+        return chatWithMembersRowSchema.nullable().parse(row);
+     }
     public create(
-        title: string, 
+        title: string,
         firstMemberId: number,
         secondMemberId: number,
-    ): ChatType | null {}
+    ): ChatType | null { 
+        const row = this.database
+        .query<ChatType, [string, number, number]>(
+            `INSERT INTO chats (title, firstMemberId, secondMemberId) VALUES (?, ?, ?) RETURNING`
+        )
+        .get(title, firstMemberId, secondMemberId);
+        return chatSchema.nullable().parse(row);
+    }
     public getMessages(
-        chatId:number,
+        chatId: number,
     ): ChatMessagetype[] {
-
-    }    
+            const rows = this.database
+            .query<ChatMessageType, [number]>(
+                `SELECT id, content, authorId FROM chat_messages WHERE chatId = ? ORDER BY id ASC`
+            )
+            .all(chatId);
+            return rows;
+    }
     public createMessage(
         authorId: number,
-        chatId:number,
+        chatId: number,
         content: string
     ): ChatMessagetype {
-
+            const row = this.database.query<ChatMessageType, [number, number, string]>(
+                `INSERT INTO chat_messages (authorId, chatId, content) VALUES (?, ?, ?) RETURNING id, content, authorId`
+            )
+            .get(authorId, chatId, content);
+            return chatMessagesSchema.parse(row);
     }
-    
-    public update(id: number, title: string): ChatType | null {}
-    public destroy(id: number): ChatType | null {}
+
+    public update(id: number, title: string): ChatType | null {
+        const row = this.database
+        .query<ChatType,[string, number]>(
+            `UPDATE chats SET title = ? WHERE id = ? RETURNING *`)
+            .get(title,id);
+            return chatSchema.nullable().parse(row);
+     }
+    public destroy(id: number): ChatType | null { 
+        const row = this.database
+        .query<ChatType, [number]>(`DELETE FROM chats WHERE id = ?`)
+        .get(id);
+        return chatSchema.nullable().parse(row);
+    }
 }
